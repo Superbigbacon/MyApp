@@ -1,0 +1,216 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mini Undertale</title>
+<style>
+body{margin:0;background:black;overflow:hidden;font-family:monospace;}
+canvas{display:block;margin:0 auto;background:#111;}
+#dialogue{position:absolute;bottom:0;width:100%;background:rgba(0,0,0,0.8);color:white;padding:10px;font-size:16px;display:none;}
+#ui{position:absolute;top:10px;left:10px;color:white;font-family:monospace;}
+</style>
+</head>
+<body>
+<canvas id="game" width="640" height="480"></canvas>
+<div id="dialogue"></div>
+<div id="ui">HP: <span id="hp">20</span> / 20</div>
+<script>
+/* ================= CANVAS SETUP ================= */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const width = canvas.width;
+const height = canvas.height;
+
+/* ================= GAME VARIABLES ================= */
+const TILE = 32;
+let keys = {};
+let gameState = 'overworld'; // overworld, battle, dialogue
+let dialogueQueue = [];
+
+/* ================= PLAYER ================= */
+const player = {
+    x: 5*TILE,
+    y: 5*TILE,
+    w: TILE-4,
+    h: TILE-4,
+    speed: 2,
+    hp: 20
+};
+
+/* ================= ENEMY ================= */
+const enemy = {
+    x: 10*TILE,
+    y: 5*TILE,
+    w: TILE-4,
+    h: TILE-4,
+    hp: 10
+};
+
+/* ================= SIMPLE MAP ================= */
+const mapWidth = 20;
+const mapHeight = 15;
+let map = [];
+for(let y=0;y<mapHeight;y++){
+    let row = [];
+    for(let x=0;x<mapWidth;x++){
+        if(y===0||y===mapHeight-1||x===0||x===mapWidth-1) row.push(1); // wall
+        else row.push(0); // floor
+    }
+    map.push(row);
+}
+
+/* ================= INPUT ================= */
+document.addEventListener('keydown',e=>keys[e.code]=true);
+document.addEventListener('keyup',e=>keys[e.code]=false);
+
+/* ================= DIALOGUE ================= */
+const dialogueBox = document.getElementById('dialogue');
+function showDialogue(text){
+    dialogueQueue.push(text);
+    if(dialogueBox.style.display==='none'){
+        dialogueBox.style.display='block';
+        dialogueBox.textContent = dialogueQueue.shift();
+    }
+}
+document.addEventListener('keydown', e=>{
+    if(e.code==='Enter' && dialogueBox.style.display==='block'){
+        if(dialogueQueue.length>0){
+            dialogueBox.textContent=dialogueQueue.shift();
+        }else{
+            dialogueBox.style.display='none';
+            if(gameState==='dialogue') gameState='overworld';
+        }
+    }
+});
+
+/* ================= BATTLE ================= */
+let battleOptions = ['Attack','Dodge','Heal'];
+let selectedOption = 0;
+function startBattle(){
+    gameState='battle';
+    enemy.hp=10;
+    showDialogue('An enemy appears!');
+}
+function drawBattle(){
+    ctx.fillStyle='black';
+    ctx.fillRect(0,0,width,height);
+    // Draw player
+    ctx.fillStyle='cyan';
+    ctx.fillRect(player.x,player.y,player.w,player.h);
+    // Draw enemy
+    ctx.fillStyle='red';
+    ctx.fillRect(enemy.x,enemy.y,enemy.w,enemy.h);
+    // Draw options
+    ctx.fillStyle='white';
+    ctx.font='16px monospace';
+    for(let i=0;i<battleOptions.length;i++){
+        ctx.fillStyle=i===selectedOption?'yellow':'white';
+        ctx.fillText(battleOptions[i],50, height-60 + i*20);
+    }
+}
+
+/* ================= OVERWORLD ================= */
+function drawOverworld(){
+    // draw map
+    for(let y=0;y<mapHeight;y++){
+        for(let x=0;x<mapWidth;x++){
+            if(map[y][x]===1) ctx.fillStyle='grey';
+            else ctx.fillStyle='darkgreen';
+            ctx.fillRect(x*TILE,y*TILE,TILE,TILE);
+        }
+    }
+    // draw player
+    ctx.fillStyle='cyan';
+    ctx.fillRect(player.x,player.y,player.w,player.h);
+    // draw enemy
+    ctx.fillStyle='red';
+    ctx.fillRect(enemy.x,enemy.y,enemy.w,enemy.h);
+}
+
+/* ================= MOVEMENT ================= */
+function movePlayer(){
+    if(keys['ArrowUp']||keys['KeyW']){
+        if(!isColliding(player.x,player.y-player.speed)) player.y-=player.speed;
+    }
+    if(keys['ArrowDown']||keys['KeyS']){
+        if(!isColliding(player.x,player.y+player.speed)) player.y+=player.speed;
+    }
+    if(keys['ArrowLeft']||keys['KeyA']){
+        if(!isColliding(player.x-player.speed,player.y)) player.x-=player.speed;
+    }
+    if(keys['ArrowRight']||keys['KeyD']){
+        if(!isColliding(player.x+player.speed,player.y)) player.x+=player.speed;
+    }
+}
+
+/* ================= COLLISION ================= */
+function isColliding(x,y){
+    const left = x;
+    const right = x + player.w;
+    const top = y;
+    const bottom = y + player.h;
+    const tx0 = Math.floor(left/TILE);
+    const tx1 = Math.floor(right/TILE);
+    const ty0 = Math.floor(top/TILE);
+    const ty1 = Math.floor(bottom/TILE);
+    for(let ty=ty0;ty<=ty1;ty++){
+        for(let tx=tx0;tx<=tx1;tx++){
+            if(map[ty] && map[ty][tx]===1) return true;
+        }
+    }
+    return false;
+}
+
+/* ================= BATTLE INPUT ================= */
+document.addEventListener('keydown', e=>{
+    if(gameState==='battle'){
+        if(e.code==='ArrowUp') selectedOption=(selectedOption+battleOptions.length-1)%battleOptions.length;
+        if(e.code==='ArrowDown') selectedOption=(selectedOption+1)%battleOptions.length;
+        if(e.code==='Enter'){
+            handleBattleOption();
+        }
+    }
+});
+function handleBattleOption(){
+    const option = battleOptions[selectedOption];
+    if(option==='Attack'){
+        enemy.hp-=5;
+        showDialogue('You attack the enemy!');
+    }else if(option==='Dodge'){
+        showDialogue('You try to dodge!');
+    }else if(option==='Heal'){
+        player.hp=Math.min(player.hp+5,20);
+        document.getElementById('hp').textContent=player.hp;
+        showDialogue('You heal yourself!');
+    }
+    if(enemy.hp<=0){
+        showDialogue('Enemy defeated!');
+        gameState='overworld';
+    }
+}
+
+/* ================= GAME LOOP ================= */
+function gameLoop(){
+    requestAnimationFrame(gameLoop);
+    ctx.clearRect(0,0,width,height);
+    if(gameState==='overworld'){
+        movePlayer();
+        drawOverworld();
+        // detect encounter
+        if(Math.abs(player.x-enemy.x)<TILE && Math.abs(player.y-enemy.y)<TILE){
+            startBattle();
+        }
+    }else if(gameState==='battle'){
+        drawBattle();
+    }
+}
+gameLoop();
+
+/* ================= SIMPLE MUSIC ================= */
+// placeholder, can add Audio here
+// const music = new Audio('music.mp3'); music.loop=true; music.play();
+
+</script>
+</body>
+</html>
